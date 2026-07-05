@@ -485,12 +485,26 @@ void WorldSession::HandleBattlefieldPortOpcode(WorldPacket& recv_data)
             case 1:                                         // port to battleground
             {
                 BattleGroundInQueueInfo* bgInQueue = queue->GetFreeSlotInstance(bgTypeId, queueInfo.isInvitedToBgInstanceGuid);
-                MANGOS_ASSERT(bgInQueue); // at this point must always exist
+                if (!bgInQueue && bgTypeId == BATTLEGROUND_AA)
+                {
+                    // arena port requests may carry the generic AA type (playerbots do this)
+                    // while the created instance is registered under its concrete arena type
+                    for (BattleGroundTypeId concreteType : { BATTLEGROUND_NA, BATTLEGROUND_BE, BATTLEGROUND_RL })
+                        if ((bgInQueue = queue->GetFreeSlotInstance(concreteType, queueInfo.isInvitedToBgInstanceGuid)) != nullptr)
+                            break;
+                }
+                if (!bgInQueue)
+                {
+                    // never abort the server on unexpected client input
+                    sLog.outError("BattlegroundHandler: invited instance %u not found for type %u, ignoring port request.",
+                                  queueInfo.isInvitedToBgInstanceGuid, uint32(bgTypeId));
+                    return;
+                }
 
                 // remove battleground queue status from BGmgr
                 queueItem.RemovePlayer(*queue, playerGuid, false);
 
-                sWorld.GetMessager().AddMessage([playerGuid, invitedTo = queueInfo.isInvitedToBgInstanceGuid, bgTypeId, bgQueueTypeId, groupTeam = queueInfo.groupTeam, queueSlot, bgClientInstanceId = bgInQueue->GetClientInstanceId(), isRated = bgInQueue->IsRated(), mapId = bgInQueue->GetMapId(), arenaType = bgInQueue->GetArenaType()](World* /*world*/)
+                sWorld.GetMessager().AddMessage([playerGuid, invitedTo = queueInfo.isInvitedToBgInstanceGuid, bgTypeId = bgInQueue->GetTypeId(), bgQueueTypeId, groupTeam = queueInfo.groupTeam, queueSlot, bgClientInstanceId = bgInQueue->GetClientInstanceId(), isRated = bgInQueue->IsRated(), mapId = bgInQueue->GetMapId(), arenaType = bgInQueue->GetArenaType()](World* /*world*/)
                 {
                     Player* player = sObjectMgr.GetPlayer(playerGuid);
                     if (!player)
