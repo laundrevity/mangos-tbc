@@ -449,7 +449,20 @@ void WorldSession::HandleBattlefieldPortOpcode(WorldPacket& recv_data)
         GroupQueueInfo queueInfo;
         if (!queueItem.GetPlayerGroupInfoData(playerGuid, &queueInfo))
         {
-            sLog.outError("BattlegroundHandler: itrplayerstatus not found.");
+            sLog.outError("BattlegroundHandler: itrplayerstatus not found for %s (queue %u, action %u).",
+                          playerGuid.GetString().c_str(), uint32(bgQueueTypeId), uint32(action));
+            // the queue no longer knows this player but they still hold a queue slot:
+            // clear the stale slot so they don't retry this dead entry forever
+            sWorld.GetMessager().AddMessage([playerGuid, bgQueueTypeId, queueSlot, bgTypeId](World* /*world*/)
+            {
+                if (Player* player = sObjectMgr.GetPlayer(playerGuid))
+                {
+                    player->RemoveBattleGroundQueueId(bgQueueTypeId);
+                    WorldPacket data;
+                    sBattleGroundMgr.BuildBattleGroundStatusPacket(data, true, bgTypeId, 0, false, 0, queueSlot, STATUS_NONE, 0, 0, ARENA_TYPE_NONE, TEAM_NONE);
+                    player->GetSession()->SendPacket(data);
+                }
+            });
             return;
         }
 
@@ -506,12 +519,16 @@ void WorldSession::HandleBattlefieldPortOpcode(WorldPacket& recv_data)
 
                 sWorld.GetMessager().AddMessage([playerGuid, invitedTo = queueInfo.isInvitedToBgInstanceGuid, bgTypeId = bgInQueue->GetTypeId(), bgQueueTypeId, groupTeam = queueInfo.groupTeam, queueSlot, bgClientInstanceId = bgInQueue->GetClientInstanceId(), isRated = bgInQueue->IsRated(), mapId = bgInQueue->GetMapId(), arenaType = bgInQueue->GetArenaType()](World* /*world*/)
                 {
-                    Player* player = sObjectMgr.GetPlayer(playerGuid);
+                    // include mid-teleport/out-of-world players: their queue entry is already
+                    // removed, so dropping the port here would strand them (2v1 arena matches)
+                    Player* player = sObjectMgr.GetPlayer(playerGuid, false);
                     if (!player)
                         return;
 
+                    bool canPortNow = player->IsInWorld() && !player->IsBeingTeleported();
+
                     // resurrect the player
-                    if (!player->IsAlive())
+                    if (canPortNow && !player->IsAlive())
                     {
                         player->ResurrectPlayer(1.0f);
                         player->SpawnCorpseBones();
@@ -537,7 +554,12 @@ void WorldSession::HandleBattlefieldPortOpcode(WorldPacket& recv_data)
                     // set the destination team
                     player->SetBGTeam(groupTeam);
 
-                    sBattleGroundMgr.SendToBattleGround(player, invitedTo, bgTypeId);
+                    if (canPortNow)
+                        sBattleGroundMgr.SendToBattleGround(player, invitedTo, bgTypeId);
+                    else
+                        // mid-teleport (e.g. a bot that just left its previous battleground):
+                        // finish the port once the pending teleport is acknowledged
+                        player->ScheduleDelayedOperation(DELAYED_BG_TELEPORT);
 
                     DEBUG_LOG("Battleground: player %s (%u) joined battle for bg %u, bgtype %u, queue type %u.", player->GetName(), player->GetGUIDLow(), invitedTo, bgTypeId, bgQueueTypeId);
                 });

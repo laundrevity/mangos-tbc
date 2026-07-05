@@ -724,6 +724,7 @@ enum PlayerDelayedOperations
     DELAYED_SAVE_PLAYER         = 0x01,
     DELAYED_RESURRECT_PLAYER    = 0x02,
     DELAYED_SPELL_CAST_DESERTER = 0x04,
+    DELAYED_BG_TELEPORT         = 0x08, // finish an accepted BG/arena port once the current teleport resolves
     DELAYED_END
 };
 

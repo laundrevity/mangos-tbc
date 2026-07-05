@@ -2277,6 +2277,22 @@ void Player::ProcessDelayedOperations()
     if (m_DelayedOperations & DELAYED_SPELL_CAST_DESERTER)
         CastSpell(this, SPELL_ID_BATTLEGROUND_DESERTER, TRIGGERED_OLD_TRIGGERED);               // Deserter
 
+    if (m_DelayedOperations & DELAYED_BG_TELEPORT)
+    {
+        // port was accepted while this player was mid-teleport; finish it now
+        if (uint32 bgInstanceId = GetBattleGroundId())
+        {
+            if (!IsAlive())
+            {
+                ResurrectPlayer(1.0f);
+                SpawnCorpseBones();
+            }
+
+            m_DelayedOperations = 0; // clear before teleporting so the next ack doesn't re-run this
+            sBattleGroundMgr.SendToBattleGround(this, bgInstanceId, GetBattleGroundTypeId());
+        }
+    }
+
     // we have executed ALL delayed ops, so clear the flag
     m_DelayedOperations = 0;
 }
