@@ -398,15 +398,12 @@ if(BUILD_GAME_SERVER OR BUILD_LOGIN_SERVER OR BUILD_EXTRACTORS)
 endif()
 
 if(BUILD_EXTRACTORS)
-  if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
-  set(BUILD_EXTRACTORS, OFF)
-  message(STATUS "BUILD_EXTRACTORS forced to OFF.  Not supported on ARM architecture")
-  else()
-    add_subdirectory(contrib/extractor)
-    add_subdirectory(contrib/vmap_extractor)
-    add_subdirectory(contrib/vmap_assembler)
-    add_subdirectory(contrib/mmap)
-  endif()
+  # Local patch: upstream disables extractors for CMAKE_SYSTEM_PROCESSOR ^arm,
+  # a stale gate for 32-bit ARM boards. They build and run on Apple Silicon.
+  add_subdirectory(contrib/extractor)
+  add_subdirectory(contrib/vmap_extractor)
+  add_subdirectory(contrib/vmap_assembler)
+  add_subdirectory(contrib/mmap)
 endif()
 
 if(BUILD_DOCS)
