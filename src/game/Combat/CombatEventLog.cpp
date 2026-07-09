@@ -25,6 +25,7 @@
 #include "Groups/Group.h"
 #include "Log/Log.h"
 #include "Server/DBCStores.h"
+#include "Server/WorldSession.h"
 #include "Spells/SpellAuras.h"
 #include "Util/Timer.h"
 
@@ -126,15 +127,17 @@ bool CombatEventLog::Update(uint32 diff)
     return false;
 }
 
+// A real player is a session with a client socket behind it. Bot sessions never
+// have one (WorldSession::GetRemoteAddress says "disconnected/bot"), and unlike
+// GetPlayerbotAI() this already holds while a bot is still logging in — the AI
+// attaches late, which otherwise leaks a login window of bot events into scope 0
+// and mislabels them "player".
 bool CombatEventLog::IsRealPlayer(Player* player)
 {
     if (!player)
         return false;
-#if defined(ENABLE_PLAYERBOTS) || defined(BUILD_DEPRECATED_PLAYERBOT)
-    return player->GetPlayerbotAI() == nullptr;
-#else
-    return true;
-#endif
+    WorldSession* session = player->GetSession();
+    return session && session->HasSocket();
 }
 
 // A unit matters for scope 0 if the player behind it (through pet/totem/charm
