@@ -65,6 +65,9 @@ class CombatEventLog
         void LogDeath(Unit* killer, Unit* victim);
         void LogCombatState(Unit* unit, bool enter, Unit* enemy);
         void LogPower(Player* player);
+        // bot-brains directive seam instrumentation: one line per directive
+        // accept/reject so the harness can join brain output against behavior
+        void LogDirective(Player* bot, char const* id, char const* brainSource, bool accepted, char const* reason);
 
     private:
         CombatEventLog() = default;

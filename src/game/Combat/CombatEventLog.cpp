@@ -247,8 +247,12 @@ void CombatEventLog::AppendUnit(std::string& out, char const* key, Unit* unit)
     else
     {
         master = unit->GetMasterGuid();
-        if (master)
+        // only player-controlled summons are "pet": boss totems etc. also
+        // carry a master guid but must stay plain npcs for the harness
+        if (master && unit->IsInWorld() && unit->GetBeneficiaryPlayer())
             kind = "pet";
+        else
+            master = ObjectGuid();
     }
 
     snprintf(buf, sizeof(buf), "\",\"k\":\"%s\",\"c\":%u", kind, uint32(unit->getClass()));
@@ -461,6 +465,33 @@ void CombatEventLog::LogCombatState(Unit* unit, bool enter, Unit* enemy)
     line += ',';
     AppendUnit(line, "tgt", enemy);
     line += '}';
+    Commit(line);
+}
+
+void CombatEventLog::LogDirective(Player* bot, char const* id, char const* brainSource, bool accepted, char const* reason)
+{
+    if (!m_enabled || !bot)
+        return;
+
+    // directives only exist for a real player's party, same relevance rule
+    if (m_scope == 0 && !IsRelevantUnit(bot))
+        return;
+
+    std::string line;
+    line.reserve(384);
+    BeginEvent(line, "directive", bot);
+    AppendUnit(line, "src", nullptr);
+    line += ',';
+    AppendUnit(line, "tgt", bot);
+    line += ",\"did\":\"";
+    AppendEscaped(line, id);
+    line += "\",\"bsrc\":\"";
+    AppendEscaped(line, brainSource);
+    char buf[32];
+    snprintf(buf, sizeof(buf), "\",\"ok\":%u,\"why\":\"", accepted ? 1 : 0);
+    line += buf;
+    AppendEscaped(line, reason);
+    line += "\"}";
     Commit(line);
 }
 
