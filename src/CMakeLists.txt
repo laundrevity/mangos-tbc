@@ -28,8 +28,10 @@ if(BUILD_PLAYERBOTS)
   FetchContent_Declare(
     PlayerBots
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/modules/PlayerBots"
-    GIT_REPOSITORY "https://github.com/cmangos/playerbots.git"
-    GIT_TAG "master"
+    # laundrevity fork: local arena/pvp patches. Upstream is https://github.com/cmangos/playerbots.git
+    # (master); keep the fork or FetchContent silently builds an unpatched module.
+    GIT_REPOSITORY "https://github.com/laundrevity/playerbots.git"
+    GIT_TAG "local-patches"
   )
 
   FetchContent_GetProperties(PlayerBots)
