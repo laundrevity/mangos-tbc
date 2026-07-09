@@ -2246,6 +2246,11 @@ bool Player::TeleportTo(uint32 mapid, float x, float y, float z, float orientati
 
 bool Player::TeleportToBGEntryPoint()
 {
+    // never teleport to an uninitialized (all-zero) entry point: recapture from the
+    // current position, which itself falls back to the homebind when not usable
+    if (!HasValidBattleGroundEntryPoint())
+        SetBattleGroundEntryPoint();
+
     return TeleportTo(m_bgData.joinPos);
 }
 
@@ -2279,17 +2284,29 @@ void Player::ProcessDelayedOperations()
 
     if (m_DelayedOperations & DELAYED_BG_TELEPORT)
     {
-        // port was accepted while this player was mid-teleport; finish it now
+        // port was accepted while this player was mid-teleport or still logging in; finish it now
         if (uint32 bgInstanceId = GetBattleGroundId())
         {
-            if (!IsAlive())
-            {
-                ResurrectPlayer(1.0f);
-                SpawnCorpseBones();
-            }
-
             m_DelayedOperations = 0; // clear before teleporting so the next ack doesn't re-run this
-            sBattleGroundMgr.SendToBattleGround(this, bgInstanceId, GetBattleGroundTypeId());
+
+            if (sBattleGroundMgr.GetBattleGround(bgInstanceId, GetBattleGroundTypeId()))
+            {
+                if (!IsAlive())
+                {
+                    ResurrectPlayer(1.0f);
+                    SpawnCorpseBones();
+                }
+
+                sBattleGroundMgr.SendToBattleGround(this, bgInstanceId, GetBattleGroundTypeId());
+            }
+            else
+            {
+                // the match ended (or the instance died) before this player ever arrived:
+                // drop the stale membership instead of porting into nothing
+                sLog.outError("DELAYED_BG_TELEPORT: bg instance %u gone before %s arrived, clearing stale membership.",
+                              bgInstanceId, GetGuidStr().c_str());
+                SetBattleGroundId(0, BATTLEGROUND_TYPE_NONE);
+            }
         }
     }
 
@@ -14892,6 +14909,12 @@ void Player::_LoadBGData(std::unique_ptr<QueryResult> queryResult)
                                           fields[3].GetFloat(),     // Y
                                           fields[4].GetFloat(),     // Z
                                           fields[5].GetFloat());    // Orientation
+
+    // a row saved with an uninitialized entry point (port accepted after a relog ate
+    // the in-memory joinPos) would relocate this character to the map-0 origin on
+    // login - fall back to the homebind, which is already loaded at this point
+    if (!HasValidBattleGroundEntryPoint())
+        m_bgData.joinPos = WorldLocation(m_homebindMapId, m_homebindX, m_homebindY, m_homebindZ, 0.0f);
 }
 
 bool Player::LoadPositionFromDB(ObjectGuid guid, uint32& mapid, float& x, float& y, float& z, float& o, bool& in_flight)

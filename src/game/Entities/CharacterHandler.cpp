@@ -990,6 +990,13 @@ void WorldSession::HandlePlayerLogin(LoginQueryHolder* holder)
         pCurrChar->SetStandState(UNIT_STAND_STATE_STAND);
 
     m_playerLoading = false;
+
+    // an arena/BG port accepted while this character was still logging in scheduled
+    // DELAYED_BG_TELEPORT, but delayed operations otherwise only run on teleport acks,
+    // which a fresh login never sends - run them now or the accepted port is silently
+    // lost and the match plays a man down
+    pCurrChar->ProcessDelayedOperations();
+
     delete holder;
 }
 

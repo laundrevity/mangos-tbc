@@ -554,6 +554,12 @@ void WorldSession::HandleBattlefieldPortOpcode(WorldPacket& recv_data)
                     // set the destination team
                     player->SetBGTeam(groupTeam);
 
+                    // a relog between queue join and port accept loses the in-memory entry
+                    // point; recapture it now (falls back to homebind when out of world) or
+                    // leaving the match teleports this player to the uninitialized origin
+                    if (!player->HasValidBattleGroundEntryPoint())
+                        player->SetBattleGroundEntryPoint();
+
                     if (canPortNow)
                         sBattleGroundMgr.SendToBattleGround(player, invitedTo, bgTypeId);
                     else

@@ -2007,6 +2007,13 @@ class Player : public Unit
         }
 
         WorldLocation const& GetBattleGroundEntryPoint() const { return m_bgData.joinPos; }
+        // joinPos is all-zero when it was never captured this session (e.g. a relog
+        // between queue join and port accept) - teleporting there lands at the map-0 origin
+        bool HasValidBattleGroundEntryPoint() const
+        {
+            return !(m_bgData.joinPos.mapid == 0 && m_bgData.joinPos.coord_x == 0.0f &&
+                     m_bgData.joinPos.coord_y == 0.0f && m_bgData.joinPos.coord_z == 0.0f);
+        }
         void SetBattleGroundEntryPoint(Player* leader = nullptr);
 
         void SetBGTeam(Team team) { m_bgData.bgTeam = team; m_bgData.m_needSave = true; }
