@@ -119,12 +119,13 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(QueryResult* dummy, SqlQueryH
 
     WorldSession* masterSession = masterAccount ? sWorld.FindSession(masterAccount) : NULL;
     uint32 botAccountId = lqh->GetAccountId();
-    WorldSession* botSession = new WorldSession(botAccountId, NULL, SEC_PLAYER, 1, 0, LOCALE_enUS, "", 0, 0, false);
-    botSession->SetNoAnticheat();
 
     // has bot already been added?
     if (sObjectMgr.GetPlayer(lqh->GetGuid(), false))
         return;
+
+    WorldSession* botSession = new WorldSession(botAccountId, NULL, SEC_PLAYER, 1, 0, LOCALE_enUS, "", 0, 0, false);
+    botSession->SetNoAnticheat();
 
     uint32 guid = lqh->GetGuid().GetRawValue();
 
@@ -133,7 +134,10 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(QueryResult* dummy, SqlQueryH
     Player* bot = botSession->GetPlayer();
     if (!bot)
     {
+        if (masterSession)
+            ChatHandler(masterSession).PSendSysMessage("Bot with guid %u failed to log in", guid);
         sLog.outError("Error logging in bot %d, please try to reset all random bots", guid);
+        delete botSession;
         return;
     }
 
@@ -743,12 +747,18 @@ void WorldSession::HandlePlayerLogin(LoginQueryHolder* holder)
     // "GetAccountId()==db stored account id" checked in LoadFromDB (prevent login not own character using cheating tools)
     if (!pCurrChar->LoadFromDB(playerGuid, holder))
     {
-        KickPlayer();                                       // disconnect client, player no set to session and it will not deleted or saved at kick
-        // also deletes player
+        KickPlayer();                                       // disconnect client
         delete holder;                                      // delete all unprocessed queries
         m_playerLoading = false;
 
         sLog.outError("HandlePlayerLogin> LoadFromDB failed to load %s, AccountId = %u", pCurrChar->GetGuidStr().c_str(), GetAccountId());
+
+        // Detach the half-initialized player from the session and destroy it.
+        // Anything that finds it attached later (playerbot login callback,
+        // LogoutAllBots -> SaveToDB) would persist its zeroed fields over the
+        // real character row.
+        SetPlayer(nullptr, playerGuid);
+        delete pCurrChar;
 
         WorldPacket data(SMSG_CHARACTER_LOGIN_FAILED, 1);
         data << (uint8)CHAR_LOGIN_NO_CHARACTER;
