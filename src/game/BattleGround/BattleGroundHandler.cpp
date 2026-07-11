@@ -534,7 +534,8 @@ void WorldSession::HandleBattlefieldPortOpcode(WorldPacket& recv_data)
                         player->SpawnCorpseBones();
                     }
 
-                    player->TaxiFlightInterrupt();
+                    if (canPortNow)
+                        player->TaxiFlightInterrupt();
 
                     uint32 startTime = 0;
                     if (BattleGround* bg = sBattleGroundMgr.GetBattleGround(invitedTo, bgTypeId))
@@ -546,8 +547,12 @@ void WorldSession::HandleBattlefieldPortOpcode(WorldPacket& recv_data)
 
                     // this is still needed here if battleground "jumping" shouldn't add deserter debuff
                     // also this is required to prevent stuck at old battleground after SetBattleGroundId set to new
-                    if (BattleGround* currentBg = player->GetBattleGround())
-                        currentBg->RemovePlayerAtLeave(player->GetObjectGuid(), false, true);
+                    // NB GetBattleGround() derefs the player's map: only legal in world
+                    // (out-of-world + stale bg id aborted on the GetMap assert, gdb-caught
+                    // twice live; the stale membership is cleaned on login by the 0008 path)
+                    if (canPortNow)
+                        if (BattleGround* currentBg = player->GetBattleGround())
+                            currentBg->RemovePlayerAtLeave(player->GetObjectGuid(), false, true);
 
                     // set the destination instance id
                     player->SetBattleGroundId(invitedTo, bgTypeId);
