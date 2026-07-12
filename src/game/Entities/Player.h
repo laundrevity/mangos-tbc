@@ -1800,6 +1800,18 @@ class Player : public Unit
 
         void InitDisplayIds();
 
+        // Cosmetic appearance override (".modify appearance"): the client
+        // composites player looks from BYTES_0 race/gender + PLAYER_BYTES,
+        // so the illusion flips those fields at runtime. SaveToDB writes the
+        // TRUE identity (a persisted fake race/class pair fails login).
+        void SetAppearanceOverride(uint8 race, uint8 gender);
+        void ClearAppearanceOverride();
+        bool HasAppearanceOverride() const { return m_appearanceOverride; }
+        uint8 getSaveRace() const { return m_appearanceOverride ? m_trueRace : getRace(); }
+        uint8 getSaveGender() const { return m_appearanceOverride ? m_trueGender : getGender(); }
+        uint32 GetSavePlayerBytes() const { return m_appearanceOverride ? m_trueBytes : GetUInt32Value(PLAYER_BYTES); }
+        uint32 GetSavePlayerBytes2() const { return m_appearanceOverride ? m_trueBytes2 : GetUInt32Value(PLAYER_BYTES_2); }
+
         bool IsAtGroupRewardDistance(WorldObject const* pRewardSource) const;
         void RewardSinglePlayerAtKill(Unit* pVictim);
         void RewardPlayerAndGroupAtEventCredit(uint32 creature_id, WorldObject* pRewardSource);
@@ -2472,6 +2484,13 @@ class Player : public Unit
 
         uint32 m_drunkTimer;
         uint16 m_drunk;
+
+        // appearance override (cosmetic; never persisted)
+        bool m_appearanceOverride = false;
+        uint8 m_trueRace = 0;
+        uint8 m_trueGender = 0;
+        uint32 m_trueBytes = 0;
+        uint32 m_trueBytes2 = 0;
 
         uint32 m_zoneUpdateId;
         uint32 m_zoneUpdateTimer;
