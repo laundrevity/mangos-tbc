@@ -311,11 +311,25 @@ Map* MapManager::CreateInstance(uint32 id, Player* player)
 
     if (entry->IsBattleGroundOrArena())
     {
-        // find existing bg map for player
+        // find existing bg map for player. Stale ports must not assert the
+        // server down: a bot can ack a worldport after its battleground has
+        // already ended (same race as the arena ports fixed in core 0005 /
+        // 0008 — this is the plain-bg flavor). Refuse the port instead; the
+        // worldport-ack fallback returns the player to his old position.
         NewInstanceId = player->GetBattleGroundId();
-        MANGOS_ASSERT(NewInstanceId);
+        if (!NewInstanceId)
+        {
+            sLog.outError("MapManager::CreateInstance: %s ports to bg map %u with no bg id — port refused",
+                          player->GetGuidStr().c_str(), id);
+            return nullptr;
+        }
         map = FindMap(id, NewInstanceId);
-        MANGOS_ASSERT(map);
+        if (!map)
+        {
+            sLog.outError("MapManager::CreateInstance: %s ports to bg map %u instance %u which no longer exists — port refused",
+                          player->GetGuidStr().c_str(), id, NewInstanceId);
+            return nullptr;
+        }
     }
     else if (DungeonPersistentState* pSave = player->GetBoundInstanceSaveForSelfOrGroup(id))
     {
