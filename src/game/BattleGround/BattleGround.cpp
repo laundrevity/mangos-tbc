@@ -376,6 +376,39 @@ void BattleGround::Update(uint32 diff)
             GetTeamStartLoc(ALLIANCE, ax, ay, az, ao);
             GetTeamStartLoc(HORDE, hx, hy, hz, ho);
 
+            // a participant stranded OFF the arena map wedges the match at
+            // "N remaining": a lost port can leave IsBeingTeleported latched
+            // forever, which also made every rescue path skip them (observed:
+            // opponent counted alive while standing in Stormwind). Pull the
+            // first stranded player in per sweep, or drop them if that fails.
+            ObjectGuid strandedGuid;
+            for (const auto& itr : GetPlayers())
+                if (Player* player = sObjectMgr.GetPlayer(itr.first))
+                    if (player->GetMapId() != GetMapId() && !player->IsGameMaster())
+                    {
+                        strandedGuid = itr.first;
+                        break;
+                    }
+            if (strandedGuid)
+            {
+                Player* player = sObjectMgr.GetPlayer(strandedGuid);
+                Team team = player->GetBGTeam();
+                if (team == 0)
+                    team = player->GetTeam();
+                float x, y, z, o;
+                GetTeamStartLoc(team, x, y, z, o);
+                sLog.outError("Arena: %s counted in match on map %u but is on map %u, pulling in",
+                              player->GetName(), GetMapId(), player->GetMapId());
+                player->SetSemaphoreTeleportNear(false);
+                player->SetSemaphoreTeleportFar(false);
+                if (!player->TeleportTo(GetMapId(), x, y, z, o))
+                {
+                    sLog.outError("Arena: pull-in failed for %s, dropping from match", player->GetName());
+                    RemovePlayerAtLeave(strandedGuid, false, true);
+                    CheckArenaWinConditions();
+                }
+            }
+
             for (const auto& itr : GetPlayers())
             {
                 if (Player* player = sObjectMgr.GetPlayer(itr.first))
